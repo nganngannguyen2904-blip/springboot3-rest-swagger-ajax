@@ -1,0 +1,382 @@
+<!DOCTYPE html>
+<html lang="vi" xmlns:th="http://www.thymeleaf.org">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Quản lý Product (AJAX + REST API)</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css">
+    <script src="https://code.jquery.com/jquery-3.7.1.min.js"></script>
+    <script th:inline="javascript">
+        var contextPath = /*[[@{/}]]*/ '/';
+        if (contextPath.endsWith('/')) {
+            contextPath = contextPath.slice(0, -1);
+        }
+    </script>
+    <style>
+        body { background-color: #f4f6f9; }
+        .product-img { width: 64px; height: 64px; object-fit: cover; border-radius: 8px; border: 1px solid #dee2e6; }
+    </style>
+</head>
+<body>
+<nav class="navbar navbar-expand-lg navbar-dark bg-dark shadow-sm">
+    <div class="container">
+        <a class="navbar-brand fw-bold" th:href="@{/}">
+            <i class="fa-solid fa-layer-group me-2 text-info"></i>REST API + AJAX
+        </a>
+        <div class="navbar-nav ms-auto">
+            <a class="nav-link" th:href="@{/}"><i class="fa-solid fa-house me-1"></i>Trang chủ</a>
+            <a class="nav-link" th:href="@{/admin/categories}"><i class="fa-solid fa-tags me-1"></i>Categories (AJAX)</a>
+            <a class="nav-link active" th:href="@{/admin/products}"><i class="fa-solid fa-box-open me-1"></i>Products (AJAX)</a>
+            <a class="nav-link text-warning" th:href="@{/swagger-ui/index.html}" target="_blank">
+                <i class="fa-solid fa-book-open me-1"></i>Swagger 3
+            </a>
+        </div>
+    </div>
+</nav>
+
+<div class="container py-4">
+    <div class="d-flex justify-content-between align-items-center mb-3">
+        <div>
+            <h3 class="fw-bold mb-0"><i class="fa-solid fa-box-open text-success me-2"></i>Quản lý Product (AJAX)</h3>
+            <small class="text-muted">Render &amp; CRUD hoàn toàn qua RESTful API <code>/api/product</code></small>
+        </div>
+        <button class="btn btn-success" onclick="showCreateProductModal()">
+            <i class="fa-solid fa-plus me-1"></i> Thêm Product mới
+        </button>
+    </div>
+
+    <div id="alertContainer"></div>
+
+    <div class="card border-0 shadow-sm">
+        <div class="card-body p-0">
+            <div class="table-responsive">
+                <table class="table table-hover align-middle mb-0" id="productTable">
+                    <thead class="table-dark">
+                    <tr>
+                        <th style="width: 70px;">ID</th>
+                        <th style="width: 90px;">Ảnh</th>
+                        <th>Tên sản phẩm</th>
+                        <th>Danh mục</th>
+                        <th class="text-end">Đơn giá</th>
+                        <th class="text-center">SL</th>
+                        <th class="text-center">Giảm (%)</th>
+                        <th class="text-center">Trạng thái</th>
+                        <th style="width: 170px;" class="text-center">Thao tác</th>
+                    </tr>
+                    </thead>
+                    <tbody id="productTableBody">
+                    <tr>
+                        <td colspan="9" class="text-center py-4 text-muted">Đang tải dữ liệu...</td>
+                    </tr>
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Modal Thêm Product -->
+<div class="modal fade" id="createProductModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-lg">
+        <div class="modal-content">
+            <form id="addProductForm" enctype="multipart/form-data">
+                <div class="modal-header bg-success text-white">
+                    <h5 class="modal-title"><i class="fa-solid fa-plus-circle me-2"></i>Thêm Product mới</h5>
+                    <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+                </div>
+                <div class="modal-body">
+                    <div class="row g-3">
+                        <div class="col-md-6">
+                            <label class="form-label fw-semibold">Tên sản phẩm <span class="text-danger">*</span></label>
+                            <input type="text" class="form-control" name="productName" required>
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label fw-semibold">Danh mục (Category) <span class="text-danger">*</span></label>
+                            <select class="form-select" id="add_categoryId" name="categoryId" required></select>
+                        </div>
+                        <div class="col-md-4">
+                            <label class="form-label fw-semibold">Đơn giá (VNĐ) <span class="text-danger">*</span></label>
+                            <input type="number" step="0.01" min="0" class="form-control" name="unitPrice" required>
+                        </div>
+                        <div class="col-md-4">
+                            <label class="form-label fw-semibold">Số lượng <span class="text-danger">*</span></label>
+                            <input type="number" min="0" class="form-control" name="quantity" value="10" required>
+                        </div>
+                        <div class="col-md-4">
+                            <label class="form-label fw-semibold">Giảm giá (%)</label>
+                            <input type="number" step="0.1" min="0" max="100" class="form-control" name="discount" value="0">
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label fw-semibold">Trạng thái</label>
+                            <select class="form-select" name="status">
+                                <option value="1">Đang bán</option>
+                                <option value="0">Ngừng kinh doanh</option>
+                            </select>
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label fw-semibold">Hình ảnh (upload file)</label>
+                            <input type="file" class="form-control" name="imageFile" accept="image/*">
+                        </div>
+                        <div class="col-12">
+                            <label class="form-label fw-semibold">Mô tả <span class="text-danger">*</span></label>
+                            <textarea class="form-control" name="description" rows="3" required></textarea>
+                        </div>
+                    </div>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Đóng</button>
+                    <button type="submit" class="btn btn-success"><i class="fa-solid fa-floppy-disk me-1"></i>Lưu sản phẩm</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
+<!-- Modal Cập nhật Product -->
+<div class="modal fade" id="updateProductModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-lg">
+        <div class="modal-content">
+            <form id="updateProductForm" enctype="multipart/form-data">
+                <div class="modal-header bg-warning">
+                    <h5 class="modal-title fw-bold"><i class="fa-solid fa-pen-to-square me-2"></i>Cập nhật Product</h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+                </div>
+                <div class="modal-body">
+                    <input type="hidden" id="edit_productId" name="productId">
+                    <div class="row g-3">
+                        <div class="col-md-6">
+                            <label class="form-label fw-semibold">Tên sản phẩm <span class="text-danger">*</span></label>
+                            <input type="text" class="form-control" id="edit_productName" name="productName" required>
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label fw-semibold">Danh mục (Category) <span class="text-danger">*</span></label>
+                            <select class="form-select" id="edit_categoryId" name="categoryId" required></select>
+                        </div>
+                        <div class="col-md-4">
+                            <label class="form-label fw-semibold">Đơn giá (VNĐ) <span class="text-danger">*</span></label>
+                            <input type="number" step="0.01" min="0" class="form-control" id="edit_unitPrice" name="unitPrice" required>
+                        </div>
+                        <div class="col-md-4">
+                            <label class="form-label fw-semibold">Số lượng <span class="text-danger">*</span></label>
+                            <input type="number" min="0" class="form-control" id="edit_quantity" name="quantity" required>
+                        </div>
+                        <div class="col-md-4">
+                            <label class="form-label fw-semibold">Giảm giá (%)</label>
+                            <input type="number" step="0.1" min="0" max="100" class="form-control" id="edit_discount" name="discount">
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label fw-semibold">Trạng thái</label>
+                            <select class="form-select" id="edit_status" name="status">
+                                <option value="1">Đang bán</option>
+                                <option value="0">Ngừng kinh doanh</option>
+                            </select>
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label fw-semibold">Đổi hình ảnh (để trống nếu giữ nguyên)</label>
+                            <input type="file" class="form-control" id="edit_imageFile" name="imageFile" accept="image/*">
+                        </div>
+                        <div class="col-12">
+                            <label class="form-label fw-semibold">Mô tả <span class="text-danger">*</span></label>
+                            <textarea class="form-control" id="edit_description" name="description" rows="3" required></textarea>
+                        </div>
+                    </div>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Đóng</button>
+                    <button type="submit" class="btn btn-warning fw-semibold"><i class="fa-solid fa-check me-1"></i>Cập nhật</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
+<script>
+    const createProductModal = new bootstrap.Modal(document.getElementById('createProductModal'));
+    const updateProductModal = new bootstrap.Modal(document.getElementById('updateProductModal'));
+    let categoriesCache = [];
+
+    function resolveImageUrl(img) {
+        if (!img) return 'https://via.placeholder.com/64?text=No+Img';
+        if (img.startsWith('http://') || img.startsWith('https://')) return img;
+        return contextPath + '/admin/products/images/' + img;
+    }
+
+    function escapeHtml(text) {
+        if (text === null || text === undefined) return '';
+        return String(text)
+            .replace(/&/g, '&amp;')
+            .replace(/</g, '&lt;')
+            .replace(/>/g, '&gt;')
+            .replace(/"/g, '&quot;')
+            .replace(/'/g, '&#39;');
+    }
+
+    function formatCurrency(val) {
+        return Number(val || 0).toLocaleString('vi-VN') + ' ₫';
+    }
+
+    function showAlert(message, type = 'success') {
+        $('#alertContainer').html(
+            '<div class="alert alert-' + type + ' alert-dismissible fade show" role="alert">' +
+            escapeHtml(message) +
+            '<button type="button" class="btn-close" data-bs-dismiss="alert"></button></div>'
+        );
+    }
+
+    function loadCategoryDropdowns() {
+        return $.ajax({
+            url: contextPath + '/api/category',
+            type: 'GET',
+            dataType: 'json',
+            success: function (res) {
+                categoriesCache = res.body || [];
+                const options = categoriesCache.map(function (c) {
+                    return '<option value="' + c.categoryId + '">' + escapeHtml(c.categoryName) + '</option>';
+                }).join('');
+                $('#add_categoryId').html(options);
+                $('#edit_categoryId').html(options);
+            }
+        });
+    }
+
+    function loadProducts() {
+        $.ajax({
+            url: contextPath + '/api/product',
+            type: 'GET',
+            dataType: 'json',
+            success: function (res) {
+                const list = res.body || [];
+                const tbody = $('#productTableBody');
+                tbody.empty();
+                if (list.length === 0) {
+                    tbody.append('<tr><td colspan="9" class="text-center py-4 text-muted">Chưa có sản phẩm nào.</td></tr>');
+                    return;
+                }
+                list.forEach(function (p) {
+                    const row = $('<tr>');
+                    row.append('<td><span class="badge bg-secondary">#' + p.productId + '</span></td>');
+                    row.append('<td><img src="' + escapeHtml(resolveImageUrl(p.images)) + '" class="product-img" alt="img" onerror="this.src=\'https://via.placeholder.com/64?text=Img\'"></td>');
+                    row.append('<td><div class="fw-semibold">' + escapeHtml(p.productName) + '</div><small class="text-muted">' + escapeHtml(p.description) + '</small></td>');
+                    const catName = p.category ? p.category.categoryName : '—';
+                    row.append('<td><span class="badge bg-info text-dark">' + escapeHtml(catName) + '</span></td>');
+                    row.append('<td class="text-end fw-bold text-danger">' + formatCurrency(p.unitPrice) + '</td>');
+                    row.append('<td class="text-center">' + p.quantity + '</td>');
+                    row.append('<td class="text-center">' + p.discount + '%</td>');
+                    const statusBadge = p.status === 1
+                        ? '<span class="badge bg-success">Đang bán</span>'
+                        : '<span class="badge bg-secondary">Ngừng bán</span>';
+                    row.append('<td class="text-center">' + statusBadge + '</td>');
+
+                    const actions = $('<td class="text-center">');
+                    const editBtn = $('<button class="btn btn-sm btn-outline-warning me-1"><i class="fa-solid fa-pen-to-square"></i> Sửa</button>');
+                    editBtn.on('click', function () {
+                        showEditProductModal(p);
+                    });
+                    const delBtn = $('<button class="btn btn-sm btn-outline-danger"><i class="fa-solid fa-trash"></i> Xóa</button>');
+                    delBtn.on('click', function () {
+                        deleteProduct(p.productId, p.productName);
+                    });
+                    actions.append(editBtn).append(delBtn);
+                    row.append(actions);
+                    tbody.append(row);
+                });
+            },
+            error: function () {
+                showAlert('Không thể tải danh sách sản phẩm!', 'danger');
+            }
+        });
+    }
+
+    function showCreateProductModal() {
+        $('#addProductForm')[0].reset();
+        loadCategoryDropdowns().then(function () {
+            createProductModal.show();
+        });
+    }
+
+    function showEditProductModal(p) {
+        $('#updateProductForm')[0].reset();
+        loadCategoryDropdowns().then(function () {
+            $('#edit_productId').val(p.productId);
+            $('#edit_productName').val(p.productName);
+            $('#edit_unitPrice').val(p.unitPrice);
+            $('#edit_quantity').val(p.quantity);
+            $('#edit_discount').val(p.discount);
+            $('#edit_status').val(p.status);
+            $('#edit_description').val(p.description);
+            if (p.category) {
+                $('#edit_categoryId').val(p.category.categoryId);
+            }
+            updateProductModal.show();
+        });
+    }
+
+    $('#addProductForm').on('submit', function (e) {
+        e.preventDefault();
+        const formData = new FormData(this);
+        $.ajax({
+            url: contextPath + '/api/product/addProduct',
+            type: 'POST',
+            data: formData,
+            processData: false,
+            contentType: false,
+            success: function (res) {
+                createProductModal.hide();
+                showAlert(res.message || 'Thêm sản phẩm thành công!', 'success');
+                loadProducts();
+            },
+            error: function (xhr) {
+                const msg = (xhr.responseJSON && xhr.responseJSON.message) || xhr.responseText || 'Thêm thất bại!';
+                showAlert(msg, 'danger');
+            }
+        });
+    });
+
+    $('#updateProductForm').on('submit', function (e) {
+        e.preventDefault();
+        const formData = new FormData(this);
+        $.ajax({
+            url: contextPath + '/api/product/updateProduct',
+            type: 'PUT',
+            data: formData,
+            processData: false,
+            contentType: false,
+            success: function (res) {
+                updateProductModal.hide();
+                showAlert(res.message || 'Cập nhật sản phẩm thành công!', 'success');
+                loadProducts();
+            },
+            error: function (xhr) {
+                const msg = (xhr.responseJSON && xhr.responseJSON.message) || xhr.responseText || 'Cập nhật thất bại!';
+                showAlert(msg, 'danger');
+            }
+        });
+    });
+
+    function deleteProduct(id, name) {
+        if (!confirm('Bạn có chắc muốn xóa sản phẩm "' + name + '" (ID: ' + id + ')?')) {
+            return;
+        }
+        $.ajax({
+            url: contextPath + '/api/product/deleteProduct?productId=' + id,
+            type: 'DELETE',
+            success: function (res) {
+                showAlert(res.message || 'Xóa sản phẩm thành công!', 'success');
+                loadProducts();
+            },
+            error: function (xhr) {
+                const msg = (xhr.responseJSON && xhr.responseJSON.message) || 'Xóa thất bại!';
+                showAlert(msg, 'danger');
+            }
+        });
+    }
+
+    $(document).ready(function () {
+        loadCategoryDropdowns();
+        loadProducts();
+    });
+</script>
+</body>
+</html>
